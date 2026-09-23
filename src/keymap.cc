@@ -1055,3 +1055,142 @@ _vte_keymap_key_add_key_modifiers(guint keyval,
 		g_free(nnormal);
 	}
 }
+
+/* Returns whether Control+@c sends a control character, see the keymap
+ * tables above and Terminal::widget_key_press(). */
+static bool
+_vte_keymap_char_has_control_mapping(gunichar c)
+{
+        if (c >= 0x40 && c <= 0x7f)
+                return true;
+
+        switch (c) {
+        case ' ':
+        case '2': case '3': case '4': case '5': case '6': case '7': case '8':
+        case '-':
+        case '/':
+        case '?':
+                return true;
+        default:
+                return false;
+        }
+}
+
+/* Returns the character code to report for the key with modifyOtherKeys,
+ * or 0 if the key is sent normally. @erase is what BackSpace sends, or 0
+ * if it sends a sequence. See _vte_keymap_key_modify_other_keys().
+ */
+static gunichar
+_vte_keymap_modify_other_keys_code(guint keyval,
+                                   guint modifiers,
+                                   int level,
+                                   gunichar erase)
+{
+        if (level == 0 || _vte_keymap_modifier_param(modifiers) == 0)
+                return 0;
+
+        auto const shift = (modifiers & GDK_SHIFT_MASK) != 0;
+        auto const control = (modifiers & GDK_CONTROL_MASK) != 0;
+        auto const not_only_shift = (modifiers & (GDK_CONTROL_MASK | VTE_ALT_MASK)) != 0;
+
+        auto code = gunichar{0};
+        auto modify = false;
+        switch (keyval) {
+        case GDK_KEY_Tab:
+        case GDK_KEY_ISO_Left_Tab:
+                code = '\t';
+                modify = level == 1 ? control : not_only_shift;
+                break;
+
+        case GDK_KEY_Return:
+                code = '\r';
+                modify = level == 1 ? (shift || control) : true;
+                break;
+
+        case GDK_KEY_Escape:
+                code = 0x1b;
+                modify = level == 2;
+                break;
+
+        case GDK_KEY_BackSpace:
+                code = erase;
+                modify = level == 2 && (modifiers & (GDK_SHIFT_MASK | VTE_ALT_MASK)) != 0;
+                break;
+
+        default:
+                /* Keypad keys are left alone, like function and cursor keys */
+                if (keyval >= GDK_KEY_KP_Space && keyval <= GDK_KEY_KP_Equal)
+                        return 0;
+
+                code = gdk_keyval_to_unicode(keyval);
+                if (code < 0x20 || code == 0x7f)
+                        return 0;
+
+                if (level == 1)
+                        modify = control && !_vte_keymap_char_has_control_mapping(code);
+                else
+                        modify = not_only_shift || (code >= 0x40 && code < 0x7f) || code == ' ';
+                break;
+        }
+
+        return modify ? code : 0;
+}
+
+/*
+ * _vte_keymap_key_modify_other_keys:
+ * @keyval: the keyval
+ * @modifiers: the modifiers
+ * @level: the xterm modifyOtherKeys level
+ * @normal: (inout): the string the key sends
+ * @normal_length: (inout): the length of @normal
+ *
+ * Implements xterm's modifyOtherKeys: sends the key as
+ * CSI 27 ; modifier ; code ~ so that the application can tell
+ * modified keys apart.
+ *
+ * At level 1, this is only done for keys that would otherwise lose
+ * their modifiers: Control with a character that has no control
+ * character mapping, Control with Tab, and Shift or Control with Return.
+ *
+ * At level 2, this is done for all modified keys, except for Shift
+ * alone with a character outside the 0x40..0x7e range other than
+ * space (like xterm does), Shift+Tab (which sends CBT), and
+ * Control+BackSpace (which toggles between BS and DEL).
+ *
+ * Returns: %TRUE if @normal was replaced
+ */
+gboolean
+_vte_keymap_key_modify_other_keys(guint keyval,
+                                  guint modifiers,
+                                  int level,
+                                  char **normal,
+                                  gsize *normal_length)
+{
+        auto const erase = *normal_length == 1 ? gunichar(guchar((*normal)[0])) : 0;
+        auto const code = _vte_keymap_modify_other_keys_code(keyval, modifiers, level, erase);
+        if (code == 0)
+                return false;
+
+        g_free(*normal);
+        *normal = g_strdup_printf(_VTE_CAP_CSI "27;%d;%u~",
+                                  _vte_keymap_modifier_param(modifiers), code);
+        *normal_length = strlen(*normal);
+        return true;
+}
+
+/*
+ * _vte_keymap_key_uses_modify_other_keys:
+ * @keyval: the keyval
+ * @modifiers: the modifiers
+ * @level: the xterm modifyOtherKeys level
+ *
+ * Returns: %TRUE if the key is sent as a modifyOtherKeys sequence
+ *   (not considering BackSpace, which depends on the erase binding)
+ */
+gboolean
+_vte_keymap_key_uses_modify_other_keys(guint keyval,
+                                       guint modifiers,
+                                       int level)
+{
+        return _vte_keymap_modify_other_keys_code(keyval, modifiers, level, 0) != 0;
+}

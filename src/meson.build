@@ -769,6 +769,42 @@ if get_option('gtk3') or get_option('gtk4')
   test_units += [test_color_lightness,]
 endif
 
+test_keymap_sources = config_sources + debug_sources + files(
+  'keymap.cc',
+  'keymap.h',
+  'keymap-test.cc',
+)
+
+if get_option('gtk3')
+  test_keymap_gtk3 = executable(
+    'test-keymap-gtk3',
+    cpp_args: [
+      '-DVTE_GTK=3',
+    ],
+    dependencies: [fmt_dep, glib_dep, gtk3_dep],
+    include_directories: top_inc,
+    install: false,
+    sources: test_keymap_sources,
+  )
+
+  test_units += [test_keymap_gtk3,]
+endif # gtk3
+
+if get_option('gtk4')
+  test_keymap_gtk4 = executable(
+    'test-keymap-gtk4',
+    cpp_args: [
+      '-DVTE_GTK=4',
+    ],
+    dependencies: [fmt_dep, glib_dep, gtk4_dep],
+    include_directories: top_inc,
+    install: false,
+    sources: test_keymap_sources,
+  )
+
+  test_units += [test_keymap_gtk4,]
+endif # gtk4
+
 test_minifont_common_sources = config_sources + files(
   'minifont-test.cc'
 )
