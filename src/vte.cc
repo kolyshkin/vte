@@ -5326,6 +5326,14 @@ Terminal::widget_key_press(vte::platform::KeyEvent const& event)
 			if (m_modifiers & VTE_ALT_MASK) {
 				steal = TRUE;
 			}
+                        /* The input method would commit shifted
+                         * characters as text, bypassing modifyOtherKeys. */
+                        if ((m_modifiers & (GDK_SHIFT_MASK | GDK_CONTROL_MASK)) == GDK_SHIFT_MASK &&
+                            _vte_keymap_key_uses_modify_other_keys(keyval,
+                                                                   m_modifiers,
+                                                                   m_modify_other_keys)) {
+                                steal = TRUE;
+                        }
 			switch (keyval) {
                         case GDK_KEY_ISO_Lock:
                         case GDK_KEY_ISO_Level2_Latch:
@@ -5544,6 +5552,14 @@ Terminal::widget_key_press(vte::platform::KeyEvent const& event)
 		}
 		/* If we got normal characters, send them to the child. */
 		if (normal != NULL) {
+                        if (_vte_keymap_key_modify_other_keys(keyval,
+                                                              m_modifiers,
+                                                              m_modify_other_keys,
+                                                              &normal,
+                                                              &normal_length)) {
+                                add_modifiers = false;
+                                suppress_alt_esc = true;
+                        }
                         if (add_modifiers) {
                                 _vte_keymap_key_add_key_modifiers(keyval,
                                                                   m_modifiers,

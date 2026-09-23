@@ -52,6 +52,16 @@ void _vte_keymap_key_add_key_modifiers(guint keyval,
 				       char **normal,
 				       gsize *normal_length);
 
+gboolean _vte_keymap_key_modify_other_keys(guint keyval,
+                                           guint modifiers,
+                                           int level,
+                                           char **normal,
+                                           gsize *normal_length);
+
+gboolean _vte_keymap_key_uses_modify_other_keys(guint keyval,
+                                                guint modifiers,
+                                                int level);
+
 G_END_DECLS
 
 #endif
