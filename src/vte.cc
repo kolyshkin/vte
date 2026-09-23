@@ -10736,6 +10736,7 @@ Terminal::reset(bool clear_tabstops,
         m_modes_private.clear_saved();
         m_modes_private.reset();
         m_decsace_is_rectangle = false; // DECSACE defaults to STREAM
+        m_modify_other_keys = 0;
 
         /* Reset tabstops */
         if (clear_tabstops) {

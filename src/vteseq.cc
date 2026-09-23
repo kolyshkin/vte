@@ -4666,10 +4666,13 @@ Terminal::DECRQSS(vte::parser::Sequence const& seq)
 
         vte::parser::Sequence request{parser};
         /* If not the whole string was parsed, or the sequence
-         * is not a CSI sequence, or it has parameters, reject
-         * the request as invalid.
+         * is not a CSI sequence, or it has parameters (except
+         * for XTERM_MODKEYS, whose parameter selects the resource
+         * to report), reject the request as invalid.
          */
-        if (i != str.size() || rv != VTE_SEQ_CSI || request.size() > 0 /* any parameters */)
+        if (i != str.size() || rv != VTE_SEQ_CSI ||
+            (request.size() > 0 /* any parameters */ &&
+             request.command() != VTE_CMD_XTERM_MODKEYS))
                 return reply(seq,
                              vte::parser::reply::DECRPSS().
                              append_param(0));
@@ -4733,6 +4736,19 @@ Terminal::DECRQSS(vte::parser::Sequence const& seq)
                              set_builder(builder));
         }
 
+        case VTE_CMD_XTERM_MODKEYS:
+                /* Only the modifyOtherKeys resource is supported */
+                if (request.size() == 1 && request.collect1(0) == 4)
+                        return reply(seq,
+                                     vte::parser::reply::DECRPSS().
+                                     append_param(1).
+                                     set_builder(vte::parser::reply::XTERM_MODKEYS().
+                                                 append_params({4, m_modify_other_keys})));
+
+                return reply(seq,
+                             vte::parser::reply::DECRPSS().
+                             append_param(0));
+
         case VTE_CMD_DECAC:
         case VTE_CMD_DECARR:
         case VTE_CMD_DECATC:
@@ -4764,7 +4780,6 @@ Terminal::DECRQSS(vte::parser::Sequence const& seq)
         case VTE_CMD_DECSWBV:
         case VTE_CMD_DECSZS:
         case VTE_CMD_DECTME:
-        case VTE_CMD_XTERM_MODKEYS:
         case VTE_CMD_XTERM_STM:
         default:
                 return reply(seq,
@@ -9632,9 +9647,54 @@ Terminal::XTERM_MODKEYS(vte::parser::Sequence const& seq)
 {
         /*
          * XTERM_MODKEYS - xterm set key modifier options
+         * Sets or resets the resource values that control whether
+         * the terminal sends escape sequences holding information
+         * about the modifiers pressed with a key.
          *
-         * Probably not worth implementing.
+         * Arguments:
+         *   args[0]: the resource
+         *     0: modifyKeyboard
+         *     1: modifyCursorKeys
+         *     2: modifyFunctionKeys
+         *     3: modifyKeypadKeys
+         *     4: modifyOtherKeys
+         *     6: modifyModifierKeys
+         *     7: modifySpecialKeys
+         *   args[1]: the value
+         *
+         * Defaults:
+         *   args[0]: no default
+         *   args[1]: the initial value of the resource
+         *
+         * If there are no arguments, all resources are reset to
+         * their initial values.
+         *
+         * VTE only supports the modifyOtherKeys resource with
+         * values 0 (the initial value), 1, and 2.
+         *
+         * References: XTERM
          */
+
+        if (seq.size() == 0) {
+                m_modify_other_keys = 0;
+                return;
+        }
+
+        auto resource = -1, value = -1;
+        if (!seq.collect(0, {&resource, &value}))
+                return;
+
+        switch (resource) {
+        case 4: /* modifyOtherKeys */
+                if (value == -1)
+                        m_modify_other_keys = 0;
+                else if (value <= 2)
+                        m_modify_other_keys = value;
+                break;
+
+        default:
+                break;
+        }
 }
 
 void
@@ -9948,9 +10008,28 @@ Terminal::XTERM_RRV(vte::parser::Sequence const& seq)
 {
         /*
          * XTERM_RRV - xterm-reset-resource-value
+         * Disables the key modifier options resource, see
+         * XTERM_MODKEYS.
          *
-         * Probably not worth implementing.
+         * Arguments:
+         *   args[0]: the resource, as in XTERM_MODKEYS
+         *
+         * Defaults:
+         *   args[0]: 2 (modifyFunctionKeys)
+         *
+         * VTE only supports the modifyOtherKeys resource.
+         *
+         * References: XTERM
          */
+
+        switch (seq.collect1(0, 2)) {
+        case 4: /* modifyOtherKeys */
+                m_modify_other_keys = 0;
+                break;
+
+        default:
+                break;
+        }
 }
 
 void
