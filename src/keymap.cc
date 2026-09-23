@@ -946,26 +946,17 @@ is_cursor_key(guint keyval)
 }
 
 
-void
-_vte_keymap_key_add_key_modifiers(guint keyval,
-				  guint modifiers,
-				  gboolean cursor_app_mode,
-				  char **normal,
-				  gsize *normal_length)
+/* Returns the xterm modifier parameter for the modifiers, or 0 if
+ * none of the significant modifiers is pressed. */
+static int
+_vte_keymap_modifier_param(guint modifiers)
 {
-	int modifier, offset;
-	char *nnormal;
-	enum _vte_modifier_encoding_method modifier_encoding_method;
+	int modifier;
 	guint significant_modifiers;
 
 	significant_modifiers = GDK_SHIFT_MASK |
 				GDK_CONTROL_MASK |
 				VTE_ALT_MASK;
-
-	modifier_encoding_method = _vte_keymap_key_get_modifier_encoding_method(keyval);
-	if (modifier_encoding_method == MODIFIER_ENCODING_NONE) {
-		return;
-	}
 
 	switch (modifiers & significant_modifiers) {
 	case 0:
@@ -997,6 +988,26 @@ _vte_keymap_key_add_key_modifiers(guint keyval,
 		break;
 	}
 
+	return modifier;
+}
+
+void
+_vte_keymap_key_add_key_modifiers(guint keyval,
+				  guint modifiers,
+				  gboolean cursor_app_mode,
+				  char **normal,
+				  gsize *normal_length)
+{
+	int modifier, offset;
+	char *nnormal;
+	enum _vte_modifier_encoding_method modifier_encoding_method;
+
+	modifier_encoding_method = _vte_keymap_key_get_modifier_encoding_method(keyval);
+	if (modifier_encoding_method == MODIFIER_ENCODING_NONE) {
+		return;
+	}
+
+	modifier = _vte_keymap_modifier_param(modifiers);
 	if (modifier == 0) {
 		return;
 	}
